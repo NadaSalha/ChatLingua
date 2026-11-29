@@ -21,7 +21,7 @@ const getProfile = (req, res, next) => {
 };
 
 const postProfile = (req, res, next) => {
-  const body = { user_id: req.user.id, ...req.body };
+  const body = { ...req.body, user_id: req.user.id };
 
   profileSchema
     .validateAsync(req.body)
@@ -40,12 +40,13 @@ const postProfile = (req, res, next) => {
       });
     })
     .catch((err) => {
+      if (err.isJoi) return next(new CustomError(err.details[0].message, 400));
       next(err);
     });
 };
 
 const putProfile = (req, res, next) => {
-  const body = { user_id: req.user.id, ...req.body };
+  const body = { ...req.body, user_id: req.user.id };
   profileSchema
     .validateAsync(req.body)
     .then((result) => {
@@ -64,6 +65,7 @@ const putProfile = (req, res, next) => {
       });
     })
     .catch((err) => {
+      if (err.isJoi) return next(new CustomError(err.details[0].message, 400));
       next(err);
     });
 };

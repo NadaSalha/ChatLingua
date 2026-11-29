@@ -1,14 +1,17 @@
 const Joi = require("joi");
 
 const profileSchema = Joi.object({
+  // min/max rather than valid(): a valid() match bypasses disallow() below.
   native_language_id: Joi.number()
     .integer()
-    .valid(1, 2, 3, 4, 5, 6, 7)
+    .min(1)
+    .max(7)
     .required(),
 
   learning_language_id: Joi.number()
     .integer()
-    .valid(1, 2, 3, 4, 5, 6, 7)
+    .min(1)
+    .max(7)
     .disallow(Joi.ref("native_language_id"))
     .required(),
 
