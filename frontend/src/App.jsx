@@ -1,4 +1,4 @@
-import { useState, useCallback, lazy, Suspense } from 'react';
+import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { api } from './lib/api';
@@ -21,9 +21,17 @@ function PageLoader() {
 }
 
 function AppContent() {
-  const { user, loading, profileMissing, login, register, checkAuth } = useAuth();
+  const { user, loading, profileMissing, sessionNotice, login, register, checkAuth } = useAuth();
   const [page, setPage] = useState('landing');
   const [needsProfile, setNeedsProfile] = useState(false);
+
+  // Session ended by the backend: leave onboarding/chat and go to login.
+  useEffect(() => {
+    if (sessionNotice) {
+      setNeedsProfile(false);
+      setPage('login');
+    }
+  }, [sessionNotice]);
 
   const handleRegister = useCallback(async (data) => {
     await register(data);
@@ -93,6 +101,7 @@ function AppContent() {
           <LoginPage
             key="login"
             onLogin={handleLogin}
+            notice={sessionNotice}
             onSwitch={() => setPage('signup')}
             onBackHome={() => setPage('landing')}
           />

@@ -81,6 +81,11 @@ export default function HomePage() {
         emit('UserJoin', user?.username, currentChatIdRef.current);
       }
     });
+    // A reconnect rejected for auth means the cookie expired; revalidating
+    // over HTTP gets the 401 that ends the session (see AuthContext).
+    const unsubConnectError = on('connect_error', (error) => {
+      if (error?.message === 'Unauthorized') api.getProfile().catch(() => {});
+    });
 
     return () => {
       unsubReceive?.();
@@ -88,6 +93,7 @@ export default function HomePage() {
       unsubType?.();
       unsubJoined?.();
       unsubConnect?.();
+      unsubConnectError?.();
     };
   }, [on, emit, user, addMessage, removeMessage, handleTyping]);
 

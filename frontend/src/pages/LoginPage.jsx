@@ -2,7 +2,7 @@ import { useState } from 'react';
 import LoginForm from '../components/auth/LoginForm';
 import Avatar from '../components/ui/Avatar';
 
-export default function LoginPage({ onLogin, onSwitch, onBackHome }) {
+export default function LoginPage({ onLogin, onSwitch, onBackHome, notice }) {
   return (
     <div className="min-h-screen bg-[#FAF9F5] text-ink flex flex-col justify-between selection:bg-marigold-tint selection:text-ink">
       
@@ -65,7 +65,7 @@ export default function LoginPage({ onLogin, onSwitch, onBackHome }) {
           {/* Right Form Card Container */}
           <div className="col-span-1 lg:col-span-5 flex items-center justify-center">
             <div className="w-full max-w-md bg-white rounded-xl border border-stone-line shadow-md p-6 sm:p-8">
-              <LoginForm onSubmit={onLogin} onSwitch={onSwitch} />
+              <LoginForm onSubmit={onLogin} onSwitch={onSwitch} notice={notice} />
             </div>
           </div>
 

@@ -3,12 +3,13 @@ import { motion } from 'framer-motion';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 
-export default function LoginForm({ onSubmit, onSwitch }) {
+export default function LoginForm({ onSubmit, onSwitch, notice }) {
   const [form, setForm] = useState({ username: '', password: '' });
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
   const [loading, setLoading] = useState(false);
-  const [alert, setAlert] = useState(null);
+  // Starts with the "session expired" notice, if any; cleared on typing like other alerts.
+  const [alert, setAlert] = useState(notice || null);
 
   const validate = (fieldValues = form) => {
     const errs = {};

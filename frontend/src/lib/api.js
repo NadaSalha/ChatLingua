@@ -30,6 +30,16 @@ const getErrorMessage = (payload, fallback = 'Request failed') => {
   return fallback;
 };
 
+// Credential endpoints return 401 for bad credentials, not an expired session.
+const CREDENTIAL_ENDPOINTS = ['/login', '/register', '/logout'];
+let unauthorizedHandler = null;
+
+// AuthContext registers this to end the session when the backend reports the
+// auth cookie is missing, expired, or invalid.
+export const setUnauthorizedHandler = (handler) => {
+  unauthorizedHandler = handler;
+};
+
 async function request(endpoint, options = {}) {
   const config = {
     credentials: 'include',
@@ -54,6 +64,10 @@ async function request(endpoint, options = {}) {
     if (!res.ok) {
       const error = new Error(getErrorMessage(data, 'Request failed'));
       error.status = res.status;
+      error.code = data?.code;
+      if (res.status === 401 && !CREDENTIAL_ENDPOINTS.includes(endpoint)) {
+        unauthorizedHandler?.(error);
+      }
       throw error;
     }
 

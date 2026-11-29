@@ -1,5 +1,5 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api } from '../lib/api';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { api, setUnauthorizedHandler } from '../lib/api';
 
 const AuthContext = createContext(null);
 
@@ -8,6 +8,10 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   // Authenticated (valid cookie) but onboarding not finished: GET /profile 404s.
   const [profileMissing, setProfileMissing] = useState(false);
+  // Shown on the login page after the backend ends the session (expired/invalid cookie).
+  const [sessionNotice, setSessionNotice] = useState(null);
+  const signedInRef = useRef(false);
+  signedInRef.current = Boolean(user) || profileMissing;
 
   const checkAuth = useCallback(async () => {
     try {
@@ -36,14 +40,41 @@ export function AuthProvider({ children }) {
     checkAuth();
   }, [checkAuth]);
 
+  // Any authenticated request that comes back 401 ends the session, so the
+  // user lands on the login page instead of a chat screen where nothing works.
+  useEffect(() => {
+    setUnauthorizedHandler((err) => {
+      if (!signedInRef.current) return;
+      setUser(null);
+      setProfileMissing(false);
+      setSessionNotice(err?.message || 'Your session has expired. Please log in again.');
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  // Revalidate when the tab regains focus so an idle, expired session is
+  // noticed right away. Errors other than 401 (offline, cold server) are ignored.
+  useEffect(() => {
+    const revalidate = () => {
+      if (document.visibilityState === 'visible' && signedInRef.current) {
+        api.getProfile().catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', revalidate);
+    return () => document.removeEventListener('visibilitychange', revalidate);
+  }, []);
+
   const login = async (credentials) => {
     const data = await api.login(credentials);
+    setSessionNotice(null);
     await checkAuth();
     return data;
   };
 
   const register = async (data) => {
-    return await api.register(data);
+    const result = await api.register(data);
+    setSessionNotice(null);
+    return result;
   };
 
   const logout = async () => {
@@ -56,7 +87,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, profileMissing, login, register, logout, checkAuth }}>
+    <AuthContext.Provider value={{ user, loading, profileMissing, sessionNotice, login, register, logout, checkAuth }}>
       {children}
     </AuthContext.Provider>
   );
