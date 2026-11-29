@@ -45,7 +45,7 @@ No lint command is configured in either package.json.
 
 ## Environment
 
-Backend `.env` (see `backend/.env.example`): `PORT`, `DEV_DATABASE_URL`/`DB_URL`, `PROD_DATABASE_URL`/`DATABASE_URL`, `TEST_DATABASE_URL`/`TEST_DB_URL`, `JWT_SECRET` (required in production), `SALT_ROUNDS`, `CLIENT_URL` (comma-separated allowed origins for Socket.IO CORS), `G_API_KEY` (Gemini API key for translation).
+Backend `.env` (see `backend/.env.example`): `PORT`, `DEV_DATABASE_URL`/`DB_URL`, `PROD_DATABASE_URL`/`DATABASE_URL`, `TEST_DATABASE_URL`/`TEST_DB_URL`, `JWT_SECRET`, `SALT_ROUNDS`, `CLIENT_URL` (comma-separated allowed origins for Socket.IO CORS), `G_API_KEY` (Gemini API key for translation). With `NODE_ENV=production` the server refuses to start without a real `JWT_SECRET` (missing, blank, or the public development fallback all fail) and without `PROD_DATABASE_URL`/`DATABASE_URL`; never hardcode these values in `backend/config`.
 
 Frontend `.env` (see `frontend/.env.example`): `VITE_API_URL`, `VITE_SOCKET_URL` — leave blank for local dev (Vite proxy) and same-origin production; set only when frontend and backend are hosted on different origins. `frontend/src/lib/urls.js` actively ignores a loopback URL baked into a production build and falls back to the current origin, so a stale `localhost` value in a prod `.env` is silently overridden rather than breaking the deploy.
 
@@ -57,7 +57,7 @@ Frontend `.env` (see `frontend/.env.example`): `VITE_API_URL`, `VITE_SOCKET_URL`
 
 Request flow: `src/routes` → `middleware/auth.js` (JWT from the `token` cookie, not a header) → `src/controllers/*` → `src/models/query/*` (raw `pg` SQL, no ORM) → `src/database/connection.js` (a single shared `pg.Pool`). Controllers validate input with Joi (`common/validations/*`), call query functions, and shape the JSON response as `{ message, status, data, count }`-style objects; errors are thrown as `CustomError(message, status)` (`src/middleware/error.js`) and forwarded via `next(err)` to the single `errorHandler`.
 
-Routes are registered twice in `src/routes/user.js`: once unprefixed (legacy routes kept for older/test clients) and once under `/api/*` (current contract used by the Vite frontend). When adding or changing an endpoint, update both registrations.
+All routes are registered once, under `/api/*`, in `src/routes/user.js`; this is the contract used by the Vite frontend and the Jest suite. The old unprefixed legacy routes have been removed, so don't add unprefixed endpoints, and keep tests on `/api` paths.
 
 Socket.IO auth reads the same JWT cookie during the handshake (`index.js`), then re-derives `profileId` from `profiles` by `user_id` and stores it on `socket.data`. All realtime events (`UserJoin`, `sendMessage`, `typing`) re-check chat membership against `chat_profiles` server-side before joining rooms or broadcasting — never trust `chatId`/`messageId` from the client without this check. Rooms are keyed by `String(chatId)`.
 
