@@ -1,7 +1,6 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
-
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || window.location.origin;
+import { SOCKET_URL } from '../lib/urls';
 
 export function useSocket(enabled = true) {
   const socketRef = useRef(null);
@@ -15,13 +14,42 @@ export function useSocket(enabled = true) {
       return;
     }
 
+    if (socketRef.current) {
+      socketRef.current.disconnect();
+    }
+
     const socket = io(SOCKET_URL, {
+      path: '/socket.io',
       transports: ['websocket', 'polling'],
+      withCredentials: true,
       autoConnect: true,
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1000,
+      timeout: 20000,
     });
+
     socketRef.current = socket;
 
+    console.info('[Socket] Connecting...', socket.io.uri);
+    socket.on('connect', () => {
+      console.info('[Socket] Connected', socket.io.uri);
+    });
+    socket.on('connect_error', (error) => {
+      console.error('[Socket] Connection error:', error?.message || error);
+    });
+    socket.on('disconnect', (reason) => {
+      console.warn('[Socket] Disconnected:', reason);
+    });
+    socket.on('reconnect', (attempt) => {
+      console.info('[Socket] Reconnected after attempt', attempt);
+    });
+    socket.on('reconnecting', (attempt) => {
+      console.info('[Socket] Reconnecting...', attempt);
+    });
+
     return () => {
+      socket.removeAllListeners();
       socket.disconnect();
       socketRef.current = null;
     };

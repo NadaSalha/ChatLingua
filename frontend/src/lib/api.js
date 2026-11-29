@@ -1,4 +1,9 @@
-const BASE_URL = '/api';
+import { API_BASE_URL } from './urls';
+
+const buildUrl = (endpoint) => {
+  const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return `${API_BASE_URL}${normalizedEndpoint}`;
+};
 
 async function request(endpoint, options = {}) {
   const config = {
@@ -11,7 +16,7 @@ async function request(endpoint, options = {}) {
     config.body = JSON.stringify(config.body);
   }
 
-  const res = await fetch(`${BASE_URL}${endpoint}`, config);
+  const res = await fetch(buildUrl(endpoint), config);
   const data = await res.json();
 
   if (!res.ok) {
