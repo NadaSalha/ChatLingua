@@ -11,26 +11,40 @@ function formatTime(dateStr) {
 
 export default function MessageBubble({ message, isOwn, onDelete }) {
   const [showMenu, setShowMenu] = useState(false);
-  const [translated, setTranslated] = useState(null);
-  const [translationError, setTranslationError] = useState('');
+  const [translation, setTranslation] = useState(null);
+  const [translationFailure, setTranslationFailure] = useState(null);
   const [showOriginal, setShowOriginal] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [correctionRevealed, setCorrectionRevealed] = useState(false);
   const { user } = useAuth();
+
+  // Translation direction comes from the participants' native languages, so a
+  // result is only valid for the native language it was requested under.
+  // Changing it in Settings hides stale results (including in-flight ones).
+  const languageKey = user?.native_id;
+  const translated =
+    translation?.languageKey === languageKey ? translation.text : null;
+  const translationError =
+    translationFailure?.languageKey === languageKey
+      ? translationFailure.message
+      : '';
 
   const handleTranslate = async () => {
     if (translated) {
       setShowOriginal(!showOriginal);
       return;
     }
+    const requestKey = languageKey;
     setTranslating(true);
-    setTranslationError('');
+    setTranslationFailure(null);
     try {
       const data = await api.translate({ message_id: message.id });
       if (data.unnecessary) {
-        setTranslationError(
-          'Translation is unnecessary: sender and receiver have the same native language.',
-        );
+        setTranslationFailure({
+          message:
+            'Translation is unnecessary: sender and receiver have the same native language.',
+          languageKey: requestKey,
+        });
         return;
       }
       if (
@@ -40,11 +54,14 @@ export default function MessageBubble({ message, isOwn, onDelete }) {
       ) {
         throw new Error('Translation did not produce translated text.');
       }
-      setTranslated(data.data);
+      setTranslation({ text: data.data, languageKey: requestKey });
       setShowOriginal(false);
     } catch (err) {
       console.error('Translation failed:', err);
-      setTranslationError(err.message || 'Translation failed.');
+      setTranslationFailure({
+        message: err.message || 'Translation failed.',
+        languageKey: requestKey,
+      });
     } finally {
       setTranslating(false);
     }
