@@ -1,2 +1,7 @@
 node_modules
 /backend/.env
+/frontend/.env
+
+# Local editor settings (same convention as frontend/.gitignore)
+.vscode/*
+!.vscode/extensions.json
