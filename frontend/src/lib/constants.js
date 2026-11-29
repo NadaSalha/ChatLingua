@@ -6,4 +6,5 @@ export const LANGS = [
   'Spanish',
   'German',
   'Turkish',
+  'Italian',
 ];

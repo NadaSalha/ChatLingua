@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../hooks/useSocket';
 import { useChat } from '../hooks/useChat';
 import { api } from '../lib/api';
+import { LANGS } from '../lib/constants';
 
 export default function HomePage() {
   const { user, logout, checkAuth } = useAuth();
@@ -40,12 +41,14 @@ export default function HomePage() {
       try {
         const data = await api.getProfiles(user.learn_id);
         const nextProfiles = (data?.data?.profiles || []).filter(
-          (profile) =>
-            String(profile.user_id ?? profile.userId) !== String(user.id),
+        // user.id from GET /profile is the profile id, so compare against profile.id.
+          (profile) => String(profile.id) !== String(user.id),
         );
         setProfiles(nextProfiles);
       } catch (err) {
         console.error('Failed to load profiles:', err);
+        // The API 404s when nobody matches; don't keep the previous language's list.
+        setProfiles([]);
       } finally {
         setProfilesLoading(false);
       }
@@ -77,10 +80,7 @@ export default function HomePage() {
 
   const selectProfile = useCallback(
     async (profile) => {
-      if (
-        !profile ||
-        String(profile.user_id ?? profile.userId) === String(user?.id)
-      ) {
+      if (!profile || String(profile.id) === String(user?.id)) {
         return;
       }
 
@@ -90,7 +90,7 @@ export default function HomePage() {
         id: null,
         name: profile.username,
         image: profile.image,
-        lang: `Native ${['', 'Arabic', 'English', 'French', 'Spanish', 'German', 'Turkish'][profile.native_language_id] || 'Unknown'}`,
+        lang: `Native ${LANGS[profile.native_language_id] || 'Unknown'}`,
         myId: user?.id,
         username: profile.username,
         receiverId: profile.id,
