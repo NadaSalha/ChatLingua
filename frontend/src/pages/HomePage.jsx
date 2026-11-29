@@ -33,6 +33,7 @@ export default function HomePage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const currentChatIdRef = useRef(null);
+  const pendingProfileIdRef = useRef(null);
 
   // Load profiles
   useEffect(() => {
@@ -40,34 +41,45 @@ export default function HomePage() {
     (async () => {
       try {
         const data = await api.getProfiles(user.learn_id);
-        const nextProfiles = (data?.data?.profiles || []).filter(
         // user.id from GET /profile is the profile id, so compare against profile.id.
+        const nextProfiles = (data?.data?.profiles || []).filter(
           (profile) => String(profile.id) !== String(user.id),
         );
         setProfiles(nextProfiles);
       } catch (err) {
-        console.error('Failed to load profiles:', err);
         // The API 404s when nobody matches; don't keep the previous language's list.
         setProfiles([]);
+        console.error('Failed to load profiles:', err);
       } finally {
         setProfilesLoading(false);
       }
     })();
   }, [user]);
 
-  // Socket listeners
+  // Socket listeners. The socket stays in the rooms of previously opened chats,
+  // so only apply events that belong to the chat currently on screen.
   useEffect(() => {
+    const isCurrentChat = (chatId) =>
+      currentChatIdRef.current != null &&
+      String(chatId) === String(currentChatIdRef.current);
+
     const unsubReceive = on('receiveMessage', (msg) => {
-      addMessage(msg);
+      if (isCurrentChat(msg.chat_id)) addMessage(msg);
     });
     const unsubRemove = on('removedMessage', ({ messageId }) => {
       removeMessage(messageId);
     });
-    const unsubType = on('userTyping', ({ username }) => {
-      handleTyping(username);
+    const unsubType = on('userTyping', ({ username, chatId }) => {
+      if (isCurrentChat(chatId)) handleTyping(username);
     });
     const unsubJoined = on('UserJoined', ({ username }) => {
       // Could show a notification
+    });
+    // Room membership is lost on reconnect; rejoin the open chat.
+    const unsubConnect = on('connect', () => {
+      if (currentChatIdRef.current != null) {
+        emit('UserJoin', user?.username, currentChatIdRef.current);
+      }
     });
 
     return () => {
@@ -75,8 +87,9 @@ export default function HomePage() {
       unsubRemove?.();
       unsubType?.();
       unsubJoined?.();
+      unsubConnect?.();
     };
-  }, [on, addMessage, removeMessage, handleTyping]);
+  }, [on, emit, user, addMessage, removeMessage, handleTyping]);
 
   const selectProfile = useCallback(
     async (profile) => {
@@ -84,7 +97,10 @@ export default function HomePage() {
         return;
       }
 
+      currentChatIdRef.current = null;
+      pendingProfileIdRef.current = profile.id;
       setMessages([]);
+      setTypingUser('');
       setChatOpening(true);
       setActiveChat({
         id: null,
@@ -107,6 +123,8 @@ export default function HomePage() {
         });
         const chatId = data.data?.chat?.id ?? data.data?.[0]?.chat_id;
         if (!chatId) throw new Error('Chat response did not include an id');
+        // Another partner was selected while this chat was being created.
+        if (pendingProfileIdRef.current !== profile.id) return;
 
         currentChatIdRef.current = chatId;
 
@@ -120,13 +138,15 @@ export default function HomePage() {
         await loadMessages(chatId);
       } catch (err) {
         console.error('Failed to select profile:', err);
-        setActiveChat(null);
-        setMessages([]);
+        if (pendingProfileIdRef.current === profile.id) {
+          setActiveChat(null);
+          setMessages([]);
+        }
       } finally {
-        setChatOpening(false);
+        if (pendingProfileIdRef.current === profile.id) setChatOpening(false);
       }
     },
-    [user, emit, loadMessages, setMessages],
+    [user, emit, loadMessages, setMessages, setTypingUser],
   );
 
   const handleSendMessage = useCallback(
@@ -178,11 +198,13 @@ export default function HomePage() {
     try {
       await api.deleteChat(activeChat.id);
       emit('deleteChat', { chat_id: activeChat.id });
+      currentChatIdRef.current = null;
       setMessages([]);
       setActiveChat(null);
     } catch (err) {
       try {
         await api.deleteChatForProfile(activeChat.id);
+        currentChatIdRef.current = null;
         setMessages([]);
         setActiveChat(null);
       } catch (e) {

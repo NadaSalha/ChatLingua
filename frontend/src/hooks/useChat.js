@@ -6,16 +6,20 @@ export function useChat(socket) {
   const [loading, setLoading] = useState(false);
   const [typingUser, setTypingUser] = useState('');
   const typingTimeout = useRef(null);
+  const latestLoad = useRef(0);
 
   const loadMessages = useCallback(async (chatId) => {
+    // Only the most recent load may update state, so a slow response for a
+    // previously opened chat can't overwrite the current chat's messages.
+    const loadId = ++latestLoad.current;
     setLoading(true);
     try {
       const data = await api.getChatMessages(chatId);
-      setMessages(data?.data?.messages || []);
+      if (loadId === latestLoad.current) setMessages(data?.data?.messages || []);
     } catch (err) {
       console.error('Failed to load messages:', err);
     } finally {
-      setLoading(false);
+      if (loadId === latestLoad.current) setLoading(false);
     }
   }, []);
 
@@ -53,7 +57,10 @@ export function useChat(socket) {
           content: msg.content,
           sender_id: msg.sender_id,
           sender_image: msg.sender_image,
+          receiver_id: msg.receiver_id,
           chat_id: msg.chat_id,
+          sender_username: msg.sender_username,
+          created_at: msg.created_at,
         },
       ];
     });

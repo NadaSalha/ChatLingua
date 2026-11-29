@@ -94,7 +94,7 @@ export default function MessageBubble({ message, isOwn, onDelete }) {
               />
             ) : (
               <div className="w-full h-full bg-marigold-tint flex items-center justify-center text-marigold-deep text-xs font-bold">
-                {(message.sender_name || 'U')[0]}
+                {(message.sender_username || 'U')[0]}
               </div>
             )}
           </div>

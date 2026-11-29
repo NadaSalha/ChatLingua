@@ -131,9 +131,11 @@ io.on('connection', (socket) => {
       if (!socket.rooms.has(String(numericChatId))) return;
       const { rows } = await connection.query(
         `SELECT m.id AS "messageId", m.chat_id, m.content, m.sender_id,
-                m.receiver_id, p.image AS sender_image
+                m.receiver_id, m.created_at, p.image AS sender_image,
+                u.username AS sender_username
          FROM messages m
          INNER JOIN profiles p ON p.id=m.sender_id
+         INNER JOIN users u ON u.id=p.user_id
          WHERE m.id=$1 AND m.chat_id=$2 AND m.sender_id=$3`,
         [numericMessageId, numericChatId, socket.data.profileId],
       );
@@ -153,7 +155,10 @@ io.on('connection', (socket) => {
       if (!(await isChatMember(numericChatId, socket.data.profileId))) return;
       socket
         .to(room)
-        .emit('userTyping', { username: socket.data.user.username });
+        .emit('userTyping', {
+          username: socket.data.user.username,
+          chatId: numericChatId,
+        });
     } catch (error) {
       console.error('Socket typing membership check failed', error.message);
     }
