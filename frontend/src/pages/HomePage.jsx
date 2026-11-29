@@ -152,11 +152,7 @@ export default function HomePage() {
   const handleSendMessage = useCallback(
     async (content) => {
       if (!activeChat) return;
-      try {
-        await sendMessage(activeChat.id, content, activeChat.receiverId);
-      } catch (err) {
-        console.error('Failed to send message:', err);
-      }
+      await sendMessage(activeChat.id, content, activeChat.receiverId);
     },
     [activeChat, user, sendMessage],
   );

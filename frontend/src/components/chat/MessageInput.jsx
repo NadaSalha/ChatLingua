@@ -9,7 +9,10 @@ export default function MessageInput({ onSend, onTyping, disabled }) {
     e.preventDefault();
     const trimmed = message.trim();
     if (!trimmed) return;
-    onSend(trimmed);
+    // Restore the text if sending fails so the user doesn't lose it.
+    Promise.resolve(onSend(trimmed)).catch(() =>
+      setMessage((current) => current || trimmed),
+    );
     setMessage('');
     inputRef.current?.focus();
   };

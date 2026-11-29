@@ -42,6 +42,7 @@ export function useChat(socket) {
         return newMsg;
       } catch (err) {
         console.error('Failed to send message:', err);
+        throw err;
       }
     },
     [socket],
@@ -56,11 +57,11 @@ export function useChat(socket) {
           id: msg.messageId,
           content: msg.content,
           sender_id: msg.sender_id,
-          sender_image: msg.sender_image,
           receiver_id: msg.receiver_id,
-          chat_id: msg.chat_id,
+          sender_image: msg.sender_image,
           sender_username: msg.sender_username,
           created_at: msg.created_at,
+          chat_id: msg.chat_id,
         },
       ];
     });
