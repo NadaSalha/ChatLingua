@@ -165,7 +165,12 @@ const addMessageUser = (req, res, next) => {
         sender_id: senderId,
       })),
     )
-    .then((message) => addMessage(message))
+    .then((message) => {
+      if (message.receiver_id === message.sender_id) {
+        throw new CustomError('you cant send a message to your self', 400);
+      }
+      return addMessage(message);
+    })
     .then(({ rows, rowCount }) => {
       if (!rowCount)
         throw new CustomError('the messages does not add it ', 404);
