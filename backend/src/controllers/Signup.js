@@ -37,6 +37,7 @@ const SignUp = (req, res ,next) => {
     })
     .catch((err) => {
       if (err.isJoi) { return next(new CustomError (`${err.details[0].message}`, 400)); }
+      if (err.code === '23505') { return next(new CustomError('Username already exists', 409)); }
       next(err);
     });
 

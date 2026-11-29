@@ -48,11 +48,8 @@ describe('Auth Endpoints', () => {
       .send({ username: 'nada', password: 'pass123' })
       .expect('Content-Type', /json/)
       .then((res) => {
-        expect(res.status).toBe(500);
-        expect(res.body).toHaveProperty(
-          'error',
-          'duplicate key value violates unique constraint "users_username_key"'
-        );
+        expect(res.status).toBe(409);
+        expect(res.body).toHaveProperty('error', 'Username already exists');
       });
   });
 
