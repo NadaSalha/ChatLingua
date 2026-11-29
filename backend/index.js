@@ -8,11 +8,61 @@ const connection = require('./src/database/connection');
 
 const server = http.createServer(app);
 
+// Browsers send Origin as scheme://host[:port] with no trailing slash, so
+// normalize entries like "http://localhost:3000/" to that form.
+const toOrigin = (value) => {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return value;
+  }
+};
+
+const allowedOrigins = (process.env.CLIENT_URL || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean)
+  .map(toOrigin);
+
+const isLoopbackHost = (hostname) =>
+  hostname === 'localhost' ||
+  /^127(?:\.\d{1,3}){3}$/.test(hostname) ||
+  hostname === '[::1]';
+
+// Allowed: configured CLIENT_URL origins and same-origin pages (production
+// serves the frontend from this server). Without CLIENT_URL, local dev
+// origins are also allowed outside production. Requests without an Origin
+// header come from non-browser clients and still need the auth cookie.
+const isAllowedOrigin = (origin, host) => {
+  if (!origin) return true;
+  if (allowedOrigins.includes(origin)) return true;
+  try {
+    const { host: originHost, hostname } = new URL(origin);
+    if (originHost === host) return true;
+    return (
+      allowedOrigins.length === 0 &&
+      process.env.NODE_ENV !== 'production' &&
+      isLoopbackHost(hostname)
+    );
+  } catch {
+    return false;
+  }
+};
+
 const io = new Server(server, {
   cors: {
-    origin: process.env.CLIENT_URL || false,
+    // CORS headers only matter for cross-origin polling; enforcement for both
+    // polling and websocket handshakes happens in allowRequest below.
+    origin: allowedOrigins.length ? allowedOrigins : false,
     methods: ['GET', 'POST'],
     credentials: true,
+  },
+  allowRequest: (req, callback) => {
+    const allowed = isAllowedOrigin(req.headers.origin, req.headers.host);
+    if (!allowed) {
+      console.warn(`Socket.IO connection rejected for origin ${req.headers.origin}`);
+    }
+    callback(null, allowed);
   },
 });
 app.set('io', io);
