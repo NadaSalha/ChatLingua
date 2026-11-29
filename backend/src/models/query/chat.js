@@ -177,37 +177,64 @@ const addChat_ProfileQuery = ({ name, profile_id, receiver_id }) => {
       );
   }
 
-  return connection
-    .query(
-      `SELECT cp.chat_id, c.name
-       FROM chat_profiles cp
-       INNER JOIN chats c ON c.id = cp.chat_id
-       WHERE cp.profile_id IN ($1, $2)
-       GROUP BY cp.chat_id, c.name
-       HAVING COUNT(DISTINCT cp.profile_id) = 2`,
-      [profile_id, receiver_id],
-    )
-    .then(({ rows, rowCount }) => {
-      if (rowCount > 0) {
-        return { rows, existing: true };
-      }
+  // Find-or-create must be atomic: without the lock, two concurrent requests
+  // for the same pair (double click, or both users opening the chat at once)
+  // both see "no chat" and each insert one. The advisory lock is keyed on the
+  // ordered pair so A->B and B->A serialize, and is released at COMMIT/ROLLBACK.
+  const [low, high] = [Number(profile_id), Number(receiver_id)].sort(
+    (a, b) => a - b,
+  );
 
-      return connection.query(
-        `INSERT INTO chats(name) VALUES($1) RETURNING* `,
-        [name || 'Chat'],
-      );
-    })
-    .then((result) => {
-      if (result.existing) {
-        return result;
-      }
+  return connection.connect().then((client) =>
+    client
+      .query('BEGIN')
+      .then(() =>
+        client.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [
+          low,
+          high,
+        ]),
+      )
+      .then(() =>
+        client.query(
+          `SELECT cp.chat_id, c.name
+           FROM chat_profiles cp
+           INNER JOIN chats c ON c.id = cp.chat_id
+           WHERE cp.profile_id IN ($1, $2)
+           GROUP BY cp.chat_id, c.name
+           HAVING COUNT(DISTINCT cp.profile_id) = 2
+           ORDER BY cp.chat_id
+           LIMIT 1`,
+          [profile_id, receiver_id],
+        ),
+      )
+      .then(({ rows, rowCount }) => {
+        if (rowCount > 0) {
+          return { rows, existing: true };
+        }
 
-      return connection.query(
-        `INSERT INTO chat_profiles(chat_id,profile_id)
-     VALUES($1,$2),($1,$3) RETURNING*`,
-        [result.rows[0].id, profile_id, receiver_id],
-      );
-    });
+        return client
+          .query(`INSERT INTO chats(name) VALUES($1) RETURNING* `, [
+            name || 'Chat',
+          ])
+          .then((result) =>
+            client.query(
+              `INSERT INTO chat_profiles(chat_id,profile_id)
+               VALUES($1,$2),($1,$3) RETURNING*`,
+              [result.rows[0].id, profile_id, receiver_id],
+            ),
+          );
+      })
+      .then((result) => client.query('COMMIT').then(() => result))
+      .catch((err) =>
+        client
+          .query('ROLLBACK')
+          .catch(() => {})
+          .then(() => {
+            throw err;
+          }),
+      )
+      .finally(() => client.release()),
+  );
 };
 // const addChat_ProfileQuery=(chat_id,profile_id)=>{
 //   return connection.query(`INSERT INTO chat_profiles(chat_id,profile_id) VALUES($1,$2) RETURNING* `,[chat_id,profile_id])
