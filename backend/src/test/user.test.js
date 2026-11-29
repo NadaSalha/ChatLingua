@@ -6,7 +6,7 @@ let cookie2;
 describe('Auth Endpoints', () => {
   test('SIGNUP user', () => {
     return request(app)
-      .post('/register')
+      .post('/api/register')
       .send({ username: 'nada', password: 'pass123' })
       .expect('Content-Type', /json/)
       .then((res) => {
@@ -25,7 +25,7 @@ describe('Auth Endpoints', () => {
 
   test('SIGNUP user2 that is receiver messages', () => {
     return request(app)
-      .post('/register')
+      .post('/api/register')
       .send({ username: 'aysha', password: 'pass123' })
       .expect('Content-Type', /json/)
       .then((res) => {
@@ -44,7 +44,7 @@ describe('Auth Endpoints', () => {
 
   test('SIGNUP USER DUPLICATE', () => {
     return request(app)
-      .post('/register')
+      .post('/api/register')
       .send({ username: 'nada', password: 'pass123' })
       .expect('Content-Type', /json/)
       .then((res) => {
@@ -55,7 +55,7 @@ describe('Auth Endpoints', () => {
 
   test('LOGIN user', async () => {
     return request(app)
-      .post('/login')
+      .post('/api/login')
       .send({ username: 'nada', password: 'pass123' })
       .expect('Content-Type', /json/)
       .then((res) => {
@@ -71,7 +71,7 @@ describe('Auth Endpoints', () => {
 
   test('LOGIN WITH WRONG PASSWORD FAIL', () => {
     return request(app)
-      .post('/login')
+      .post('/api/login')
       .send({ username: 'nada', password: 'wrongPassword' })
       .expect('Content-Type', /json/)
       .then((res) => {
@@ -82,7 +82,7 @@ describe('Auth Endpoints', () => {
 
   test('LOGIN with non-existing user should fail', () => {
     return request(app)
-      .post('/login')
+      .post('/api/login')
       .send({ username: 'nadasalha', password: 'pass123' })
       .expect('Content-Type', /json/)
       .then((res) => {
@@ -95,7 +95,7 @@ describe('Auth Endpoints', () => {
 describe('Chat Controller', () => {
   test('POST /chat - should add chat', () => {
     return request(app)
-      .post('/chat')
+      .post('/api/chat')
       .set('Cookie', cookie)
       .send({ name: 'My Friend' })
       .expect('Content-Type', /json/)
@@ -111,7 +111,7 @@ describe('Chat Controller', () => {
 
   test('POST /profile - should add message', () => {
     return request(app)
-      .post('/profile')
+      .post('/api/profile')
       .set('Cookie', cookie)
       .send({
         native_language_id: 1,
@@ -134,7 +134,7 @@ describe('Chat Controller', () => {
 
   test('POST /profile - should add message', () => {
     return request(app)
-      .post('/profile')
+      .post('/api/profile')
       .set('Cookie', cookie2)
       .send({
         native_language_id: 1,
@@ -157,7 +157,7 @@ describe('Chat Controller', () => {
 
   test('POST /chat/message - should add message', () => {
     return request(app)
-      .post('/chat/message')
+      .post('/api/chat/message')
       .set('Cookie', cookie)
       .send({
         chat_id: 1,
@@ -181,7 +181,7 @@ describe('Chat Controller', () => {
 
   test('GET /chat/profiles/:id - should return profiles ', () => {
     return request(app)
-      .get('/chat/profiles/2')
+      .get('/api/chat/profiles/2')
       .set('Cookie', cookie)
       .expect('Content-Type', /json/)
       .then((res) => {
@@ -195,7 +195,7 @@ describe('Chat Controller', () => {
 
   test('GET /chat/messages/:chat_id - should return messages', () => {
     return request(app)
-      .get('/chat/messages/1')
+      .get('/api/chat/messages/1')
       .set('Cookie', cookie)
       .expect('Content-Type', /json/)
       .then((res) => {
@@ -207,7 +207,7 @@ describe('Chat Controller', () => {
 
   test('DELETE /chat/:id - should delete chat', () => {
     return request(app)
-      .delete('/chat/1')
+      .delete('/api/chat/1')
       .set('Cookie', cookie)
       .expect('Content-Type', /json/)
       .then((res) => {
@@ -221,7 +221,7 @@ describe('Chat Controller', () => {
 //////////////////////////////////////Failed
 test('POST /chat - should add chat', () => {
     return request(app)
-      .post('/chat')
+      .post('/api/chat')
       .set('Cookie', cookie)
       .send({})
       .expect('Content-Type', /json/)
@@ -234,7 +234,7 @@ test('POST /chat - should add chat', () => {
 
   test('POST /profile - should add message Failed', () => {
     return request(app)
-      .post('/profile')
+      .post('/api/profile')
       .set('Cookie', cookie)
       .send({
         native_language_id: 3,
@@ -251,7 +251,7 @@ test('POST /chat - should add chat', () => {
 
   test('POST /profile - should add message Failed', () => {
     return request(app)
-      .post('/profile')
+      .post('/api/profile')
       .set('Cookie', cookie2)
       .send({
         native_language_id: 1,
@@ -268,7 +268,7 @@ test('POST /chat - should add chat', () => {
 
   test('POST /chat/message - should add message Failed', () => {
     return request(app)
-      .post('/chat/message')
+      .post('/api/chat/message')
       .set('Cookie', cookie)
       .send({
         chat_id: 4,
@@ -285,7 +285,7 @@ test('POST /chat - should add chat', () => {
 
   test('GET /chat/profiles/:id - should return profiles ', () => {
     return request(app)
-      .get('/chat/profiles/8')
+      .get('/api/chat/profiles/8')
       .set('Cookie', cookie)
       .expect('Content-Type', /json/)
       .then((res) => {
@@ -298,7 +298,7 @@ test('POST /chat - should add chat', () => {
 
   test('GET /chat/messages/:chat_id - should return messages', () => {
     return request(app)
-      .get('/chat/messages/4')
+      .get('/api/chat/messages/4')
       .set('Cookie', cookie)
       .expect('Content-Type', /json/)
       .then((res) => {
@@ -310,7 +310,7 @@ test('POST /chat - should add chat', () => {
 
   test('DELETE /chat/:id -should delete chat that id not found ', () => {
     return request(app)
-    .delete('/chat/4')
+    .delete('/api/chat/4')
     .set('Cookie',cookie)
     .expect('Content-Type',/json/)
     .then((res)=>{
