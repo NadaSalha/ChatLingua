@@ -16,7 +16,7 @@ npm install
 
 # Dev (two processes)
 npm run dev:backend     # nodemon backend/index.js on PORT (default 5000)
-npm run dev:frontend    # vite dev server on :3000, proxies /api and /socket.io to :5000
+npm run dev:frontend    # vite dev server on :3000, proxies /api and /socket.io to :5000 (override with DEV_PROXY_TARGET)
 
 # Build frontend for production (output: frontend/dist, served by Express)
 npm run build
@@ -73,4 +73,4 @@ All HTTP calls go through `src/lib/api.js`'s `request()` wrapper (always `creden
 
 Realtime is split between `useSocket` (connection lifecycle, generic `emit`/`on`/`off`) and `useChat` (message state, `loadMessages`/`sendMessage`/`addMessage`, typing-indicator timeout) — `useChat` takes the `useSocket` ref so a `sendMessage` POST and its `sendMessage` socket emit stay in sync. Styling is Tailwind with a custom design-token palette (`frontend/tailwind.config.js`) — look there before inventing new color/spacing values.
 
-In dev, Vite proxies `/api` and `/socket.io` to `http://localhost:5000` (`vite.config.js`); in production the Express server serves `frontend/dist` directly and both frontend/backend share an origin, so `/api` works unmodified.
+In dev, Vite proxies `/api` and `/socket.io` to `http://localhost:5000` (`vite.config.js`). To develop against a remote backend, set `DEV_PROXY_TARGET` (shell or `frontend/.env`) instead of editing the config — never hardcode a production URL there; it has no `VITE_` prefix so it stays out of the client bundle. In production the Express server serves `frontend/dist` directly and both frontend/backend share an origin, so `/api` works unmodified.
