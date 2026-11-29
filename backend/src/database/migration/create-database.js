@@ -3,6 +3,7 @@ const { join } = require('path');
 const { Pool } = require('pg');
 
 const { database } = require('../../../config');
+const { assertSafeTarget } = require('./assert-safe-target');
 
 const sql = readFileSync(join(__dirname, '../build.sql'), 'utf-8');
 
@@ -64,6 +65,7 @@ const createDatabaseIfMissing = async () => {
 
 (async () => {
   try {
+    assertSafeTarget(database.databaseUrl);
     await createDatabaseIfMissing();
     const connection = buildDatabaseConnection();
     await connection.query(sql);
