@@ -6,6 +6,8 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Authenticated (valid cookie) but onboarding not finished: GET /profile 404s.
+  const [profileMissing, setProfileMissing] = useState(false);
 
   const checkAuth = useCallback(async () => {
     try {
@@ -21,8 +23,10 @@ export function AuthProvider({ children }) {
       } else {
         setUser(null);
       }
-    } catch {
+      setProfileMissing(false);
+    } catch (err) {
       setUser(null);
+      setProfileMissing(err?.status === 404);
     } finally {
       setLoading(false);
     }
@@ -47,11 +51,12 @@ export function AuthProvider({ children }) {
       await api.logout();
     } finally {
       setUser(null);
+      setProfileMissing(false);
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, checkAuth }}>
+    <AuthContext.Provider value={{ user, loading, profileMissing, login, register, logout, checkAuth }}>
       {children}
     </AuthContext.Provider>
   );

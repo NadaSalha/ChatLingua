@@ -21,7 +21,7 @@ function PageLoader() {
 }
 
 function AppContent() {
-  const { user, loading, login, register, checkAuth } = useAuth();
+  const { user, loading, profileMissing, login, register, checkAuth } = useAuth();
   const [page, setPage] = useState('landing');
   const [needsProfile, setNeedsProfile] = useState(false);
 
@@ -53,7 +53,7 @@ function AppContent() {
     );
   }
 
-  if (needsProfile) {
+  if (needsProfile || profileMissing) {
     return (
       <Suspense fallback={<PageLoader />}>
         <ProfilePage onSubmit={handleProfileComplete} />
