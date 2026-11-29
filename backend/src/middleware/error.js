@@ -6,8 +6,13 @@ class CustomError extends Error {
 }
 
 const errorHandler = (error, req, res, next) => {
-  console.debug(error)
-  res.status(error.status || 500).json({ error: error.message || "something went wrong"});
+  console.debug(error);
+  const message = error?.message || 'Something went wrong';
+  res.status(error?.status || 500).json({
+    success: false,
+    message,
+    error: message,
+  });
 };
 
 module.exports = { errorHandler, CustomError };

@@ -5,6 +5,31 @@ const buildUrl = (endpoint) => {
   return `${API_BASE_URL}${normalizedEndpoint}`;
 };
 
+const getErrorMessage = (payload, fallback = 'Request failed') => {
+  if (!payload || typeof payload !== 'object') return fallback;
+
+  if (typeof payload.message === 'string' && payload.message.trim()) {
+    return payload.message;
+  }
+
+  if (typeof payload.error === 'string' && payload.error.trim()) {
+    return payload.error;
+  }
+
+  if (Array.isArray(payload.errors) && payload.errors.length > 0) {
+    const firstMessage = payload.errors[0]?.message || payload.errors[0];
+    if (typeof firstMessage === 'string' && firstMessage.trim()) {
+      return firstMessage;
+    }
+  }
+
+  if (typeof payload.detail === 'string' && payload.detail.trim()) {
+    return payload.detail;
+  }
+
+  return fallback;
+};
+
 async function request(endpoint, options = {}) {
   const config = {
     credentials: 'include',
@@ -12,18 +37,34 @@ async function request(endpoint, options = {}) {
     ...options,
   };
 
-  if (config.body && typeof config.body === 'object') {
+  if (config.body && typeof config.body === 'object' && !(config.body instanceof FormData)) {
     config.body = JSON.stringify(config.body);
   }
 
-  const res = await fetch(buildUrl(endpoint), config);
-  const data = await res.json();
+  try {
+    const res = await fetch(buildUrl(endpoint), config);
+    let data = {};
 
-  if (!res.ok) {
-    throw new Error(data.error || data.message || 'Request failed');
+    try {
+      data = await res.json();
+    } catch {
+      data = {};
+    }
+
+    if (!res.ok) {
+      const error = new Error(getErrorMessage(data, 'Request failed'));
+      error.status = res.status;
+      throw error;
+    }
+
+    return data;
+  } catch (error) {
+    if (error instanceof TypeError || error?.message === 'Failed to fetch') {
+      throw new Error('Unable to connect to the server. Please check your internet connection.');
+    }
+
+    throw error;
   }
-
-  return data;
 }
 
 export const api = {
