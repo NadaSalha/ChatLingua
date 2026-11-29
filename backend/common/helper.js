@@ -3,6 +3,7 @@ const { CustomError } = require('../src/middleware/error');
 const G_API_KEY = app.G_API_KEY;
 
 const modelCandidates = ['gemini-3.5-flash', 'gemini-3.8-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.6-flash'];
+const REQUEST_TIMEOUT_MS = 10000;
 
 const sanitizeTranslation = (text = '') => {
   return text
@@ -36,15 +37,17 @@ Return only the translated text. Do not add labels, explanations, quotes, or mar
             contents: [{ role: 'user', parts: [{ text: content }] }],
             generationConfig: { temperature: 0.2 },
           }),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         },
       );
 
       if (!res.ok) {
         if (res.status === 503) {
-          throw new CustomError(
+          lastError = new CustomError(
             'Translation is temporarily unavailable. Please try again later.',
             503,
           );
+          continue;
         }
 
         const errorText = await res.text();
@@ -77,8 +80,10 @@ Return only the translated text. Do not add labels, explanations, quotes, or mar
         502,
       );
     } catch (err) {
-      if (err.status === 503) throw err;
-      lastError = err;
+      lastError =
+        err.name === 'TimeoutError'
+          ? new CustomError(`Gemini request timed out for ${model}`, 504)
+          : err;
     }
   }
 
