@@ -4,6 +4,17 @@ import Avatar from '../ui/Avatar';
 import Skeleton from '../ui/Skeleton';
 import { LANGS } from '../../lib/constants';
 
+// "14:05" for today, otherwise a short date, like most messengers.
+function formatLastMessageTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const now = new Date();
+  return date.toDateString() === now.toDateString()
+    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
 export default function Sidebar({
   user,
   profiles,
@@ -136,7 +147,11 @@ export default function Sidebar({
                     </div>
                   ) : (
                     <div className="space-y-0.5">
-                      {filteredProfiles.map((profile) => (
+                      {filteredProfiles.map((profile) => {
+                        const unread = profile.unread || 0;
+                        const last = profile.lastMessage;
+                        const lastIsMine = last && String(last.senderId) === String(user?.id);
+                        return (
                           <motion.button
                             key={profile.id}
                             onClick={() => onSelectProfile(profile)}
@@ -152,16 +167,37 @@ export default function Sidebar({
                           >
                             <Avatar src={profile.image} alt={profile.username} size="xs" />
                             <div className="flex-1 min-w-0">
-                              <p className="font-medium text-ink text-[14px] truncate leading-snug">{profile.username}</p>
-                              <p className="text-[12px] text-ink-70 truncate leading-snug mt-0.5">
-                                Native in {langName(profile.native_language_id)}
+                              <div className="flex items-baseline gap-2">
+                                <p className={`flex-1 text-ink text-[14px] truncate leading-snug ${unread ? 'font-bold' : 'font-medium'}`}>
+                                  {profile.username}
+                                </p>
+                                {last && (
+                                  <span className={`text-[11px] flex-shrink-0 ${unread ? 'text-marigold-deep font-semibold' : 'text-ink-40'}`}>
+                                    {formatLastMessageTime(last.createdAt)}
+                                  </span>
+                                )}
+                              </div>
+                              <p className={`text-[12px] truncate leading-snug mt-0.5 ${unread ? 'text-ink font-semibold' : 'text-ink-70'}`}>
+                                {last
+                                  ? `${lastIsMine ? 'You: ' : ''}${last.content}`
+                                  : `Native in ${langName(profile.native_language_id)}`}
                               </p>
                             </div>
-                            {activeProfile?.id === profile.id && (
-                              <div className="w-2 h-2 rounded-full bg-marigold flex-shrink-0" />
+                            {unread > 0 ? (
+                              <span
+                                className="min-w-5 h-5 px-1.5 rounded-full bg-marigold text-ink text-[11px] font-bold flex items-center justify-center flex-shrink-0"
+                                aria-label={`${unread} unread message${unread === 1 ? '' : 's'}`}
+                              >
+                                {unread > 99 ? '99+' : unread}
+                              </span>
+                            ) : (
+                              activeProfile?.id === profile.id && (
+                                <div className="w-2 h-2 rounded-full bg-marigold flex-shrink-0" />
+                              )
                             )}
                           </motion.button>
-                        ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

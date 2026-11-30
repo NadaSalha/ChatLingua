@@ -8,7 +8,12 @@ import { useSocket } from '../hooks/useSocket';
 import { useChat } from '../hooks/useChat';
 import { api } from '../lib/api';
 import { LANGS } from '../lib/constants';
-import { mergePartners, partnerFromChat } from '../lib/partners';
+import {
+  applyMessage,
+  clearUnread,
+  mergePartners,
+  partnerFromChat,
+} from '../lib/partners';
 
 export default function HomePage() {
   const { user, logout, checkAuth } = useAuth();
@@ -35,6 +40,9 @@ export default function HomePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const currentChatIdRef = useRef(null);
   const pendingProfileIdRef = useRef(null);
+  // Latest list for socket handlers, which run outside React's render cycle.
+  const profilesRef = useRef(profiles);
+  profilesRef.current = profiles;
 
   const fetchConversationPartners = useCallback(async () => {
     try {
@@ -75,11 +83,44 @@ export default function HomePage() {
       currentChatIdRef.current != null &&
       String(chatId) === String(currentChatIdRef.current);
 
+    // Catch up on chats from the server (missed events, deleted last message).
+    const resyncConversations = () =>
+      fetchConversationPartners().then((partners) =>
+        setProfiles((prev) => mergePartners(partners, prev, user?.id)),
+      );
+
+    // Messages arrive for every chat (via the profile room), so the list can
+    // show the latest message and unread count even when the chat isn't open.
     const unsubReceive = on('receiveMessage', (msg) => {
-      if (isCurrentChat(msg.chat_id)) addMessage(msg);
+      const open = isCurrentChat(msg.chat_id);
+      if (open) addMessage(msg);
+
+      const fromMe = String(msg.sender_id) === String(user?.id);
+      const partnerId = fromMe ? msg.receiver_id : msg.sender_id;
+      const listed = profilesRef.current.some(
+        (p) => String(p.id) === String(partnerId),
+      );
+      if (listed) {
+        setProfiles((prev) => applyMessage(prev, msg, user?.id, open) ?? prev);
+        return;
+      }
+      // Partner not listed yet (their newChat event was missed): fetch the
+      // chat list, then apply the message so it still counts as unread.
+      fetchConversationPartners().then((partners) =>
+        setProfiles((prev) => {
+          const merged = mergePartners(partners, prev, user?.id).map((p) =>
+            String(p.id) === String(partnerId) ? { ...p, lastMessage: null } : p,
+          );
+          return applyMessage(merged, msg, user?.id, open) ?? merged;
+        }),
+      );
     });
     const unsubRemove = on('removedMessage', ({ messageId }) => {
       removeMessage(messageId);
+      const wasLastMessage = profilesRef.current.some(
+        (p) => String(p.lastMessage?.id) === String(messageId),
+      );
+      if (wasLastMessage) resyncConversations();
     });
     const unsubType = on('userTyping', ({ username, chatId }) => {
       if (isCurrentChat(chatId)) handleTyping(username);
@@ -98,11 +139,9 @@ export default function HomePage() {
       if (currentChatIdRef.current != null) {
         emit('UserJoin', user?.username, currentChatIdRef.current);
       }
-      // newChat events sent while this socket was disconnected (or before it
-      // joined its profile room) are lost; catch up on chats from the server.
-      fetchConversationPartners().then((partners) =>
-        setProfiles((prev) => mergePartners(partners, prev, user?.id)),
-      );
+      // newChat/receiveMessage events sent while this socket was disconnected
+      // (or before it joined its profile room) are lost; catch up.
+      resyncConversations();
     });
     // A reconnect rejected for auth means the cookie expired; revalidating
     // over HTTP gets the 401 that ends the session (see AuthContext).
@@ -129,6 +168,7 @@ export default function HomePage() {
 
       currentChatIdRef.current = null;
       pendingProfileIdRef.current = profile.id;
+      setProfiles((prev) => clearUnread(prev, profile.id));
       setMessages([]);
       setTypingUser('');
       setChatOpening(true);
@@ -182,7 +222,11 @@ export default function HomePage() {
   const handleSendMessage = useCallback(
     async (content) => {
       if (!activeChat) return;
-      await sendMessage(activeChat.id, content, activeChat.receiverId);
+      const sent = await sendMessage(activeChat.id, content, activeChat.receiverId);
+      // Show it as the last message right away; the socket echo is deduped.
+      if (sent) {
+        setProfiles((prev) => applyMessage(prev, sent, user?.id, true) ?? prev);
+      }
     },
     [activeChat, user, sendMessage],
   );

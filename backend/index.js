@@ -144,7 +144,14 @@ io.on('connection', (socket) => {
         [numericMessageId, numericChatId, socket.data.profileId],
       );
       if (!rows[0]) return;
-      io.to(String(numericChatId)).emit('receiveMessage', rows[0]);
+      // Chat room for whoever has the chat open, plus both participants'
+      // profile rooms so their chat lists update (last message, unread badge)
+      // even when the chat isn't open. Socket.IO delivers once per socket
+      // even if it is in several of these rooms.
+      io.to(String(numericChatId))
+        .to(profileRoom(rows[0].sender_id))
+        .to(profileRoom(rows[0].receiver_id))
+        .emit('receiveMessage', rows[0]);
     } catch (error) {
       console.error('Socket message lookup failed', error.message);
     }

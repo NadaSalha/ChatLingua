@@ -32,15 +32,28 @@ const getAllChatsByProfileQuery = (profile_id) => {
             other_user.username AS other_username,
             other_profile.image AS other_image,
             other_profile.native_language_id AS other_native_language_id,
-            other_profile.learning_language_id AS other_learning_language_id
+            other_profile.learning_language_id AS other_learning_language_id,
+            last_message.id AS last_message_id,
+            last_message.content AS last_message_content,
+            last_message.sender_id AS last_message_sender_id,
+            last_message.created_at AS last_message_at
      FROM chats c
      INNER JOIN chat_profiles cp ON cp.chat_id = c.id AND cp.profile_id = $1
      INNER JOIN chat_profiles other_cp
        ON other_cp.chat_id = c.id AND other_cp.profile_id <> $1
      INNER JOIN profiles other_profile ON other_profile.id = other_cp.profile_id
      INNER JOIN users other_user ON other_user.id = other_profile.user_id
+     -- Latest message this profile can still see (skips "delete for me").
+     LEFT JOIN LATERAL (
+       SELECT m.id, m.content, m.sender_id, m.created_at
+       FROM messages m
+       WHERE m.chat_id = c.id
+         AND NOT ($1 = ANY(COALESCE(m.deleted_for, '{}'::integer[])))
+       ORDER BY m.created_at DESC, m.id DESC
+       LIMIT 1
+     ) last_message ON true
      WHERE cp.profile_id = $1
-     ORDER BY c.id DESC`,
+     ORDER BY last_message.created_at DESC NULLS LAST, c.id DESC`,
     [profile_id],
   );
 };
