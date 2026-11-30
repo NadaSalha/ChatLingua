@@ -5,6 +5,7 @@ const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const { app: appConfig } = require('./config');
 const connection = require('./src/database/connection');
+const { profileRoom } = require('./common/socketRooms');
 
 const server = http.createServer(app);
 
@@ -104,6 +105,9 @@ const isChatMember = async (chatId, profileId) => {
 };
 
 io.on('connection', (socket) => {
+  // profileId comes from the verified auth cookie, never from the client.
+  socket.join(profileRoom(socket.data.profileId));
+
   socket.on('UserJoin', async (_username, chatId) => {
     const numericChatId = Number(chatId);
     if (!Number.isSafeInteger(numericChatId) || numericChatId < 1) return;

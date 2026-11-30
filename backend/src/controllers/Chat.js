@@ -16,6 +16,7 @@ const {
   restoreDeletedStatus,
 } = require('../models/query/chat');
 const { getProfileByUserId } = require('../models/query/profile');
+const { profileRoom } = require('../../common/socketRooms');
 
 const getOwnProfileId = async (userId) => {
   const { rows } = await getProfileByUserId(userId);
@@ -220,7 +221,8 @@ const addChatUser = (req, res, next) => {
   const { name, username } = req.body || {};
   const user = req.user;
 
-  const respondWithChat = (sender_id, receiver_id) => {
+  const respondWithChat = (sender, receiver_id) => {
+    const sender_id = sender.id;
     if (receiver_id && receiver_id === sender_id) {
       throw new CustomError('you cant add chat to your self', 400);
     }
@@ -239,6 +241,25 @@ const addChatUser = (req, res, next) => {
               name: chatName,
             };
 
+      // Tell the recipient about a newly created chat so it appears in their
+      // list without a reload. Existing chats were already announced.
+      if (receiver_id && !result.existing) {
+        req.app
+          .get('io')
+          ?.to(profileRoom(receiver_id))
+          .emit('newChat', {
+            chat: createdChat,
+            profile: {
+              id: sender.id,
+              user_id: user.id,
+              username: sender.username,
+              image: sender.image,
+              native_language_id: sender.native_id,
+              learning_language_id: sender.learn_id,
+            },
+          });
+      }
+
       res.status(201).json({
         message: 'the chat is added successfully',
         data: { chat: createdChat },
@@ -249,10 +270,11 @@ const addChatUser = (req, res, next) => {
   getProfileByUserId(user.id)
     .then(({ rows }) => {
       if (!rows[0]) throw new CustomError('User Profile Not found', 404);
-      const sender_id = rows[0].id;
+      const sender = rows[0];
+      const sender_id = sender.id;
 
       if (!username) {
-        return respondWithChat(sender_id, null);
+        return respondWithChat(sender, null);
       }
 
       return getProfileByUserNameQuery(username).then(
@@ -264,7 +286,7 @@ const addChatUser = (req, res, next) => {
           ) {
             throw new CustomError('you cant add chat to your self', 400);
           }
-          return respondWithChat(sender_id, profileRows[0].id);
+          return respondWithChat(sender, profileRows[0].id);
         },
       );
     })

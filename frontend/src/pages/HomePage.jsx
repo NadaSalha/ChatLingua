@@ -8,6 +8,7 @@ import { useSocket } from '../hooks/useSocket';
 import { useChat } from '../hooks/useChat';
 import { api } from '../lib/api';
 import { LANGS } from '../lib/constants';
+import { mergePartners, partnerFromChat } from '../lib/partners';
 
 export default function HomePage() {
   const { user, logout, checkAuth } = useAuth();
@@ -35,26 +36,37 @@ export default function HomePage() {
   const currentChatIdRef = useRef(null);
   const pendingProfileIdRef = useRef(null);
 
-  // Load profiles
+  const fetchConversationPartners = useCallback(async () => {
+    try {
+      const data = await api.getConversations(user.id);
+      return (data?.data?.chats || []).map(partnerFromChat);
+    } catch (err) {
+      console.error('Failed to load conversations:', err);
+      return [];
+    }
+  }, [user?.id]);
+
+  // Load the sidebar: people with an existing chat first (whatever their
+  // languages), then discovery matches. user.id from GET /profile is the
+  // profile id, which mergePartners uses to drop the user's own entry.
   useEffect(() => {
     if (!user?.learn_id) return;
     (async () => {
-      try {
-        const data = await api.getProfiles(user.learn_id);
-        // user.id from GET /profile is the profile id, so compare against profile.id.
-        const nextProfiles = (data?.data?.profiles || []).filter(
-          (profile) => String(profile.id) !== String(user.id),
-        );
-        setProfiles(nextProfiles);
-      } catch (err) {
-        // The API 404s when nobody matches; don't keep the previous language's list.
-        setProfiles([]);
-        console.error('Failed to load profiles:', err);
-      } finally {
-        setProfilesLoading(false);
-      }
+      const [conversations, discovered] = await Promise.all([
+        fetchConversationPartners(),
+        api.getProfiles(user.learn_id).then(
+          (data) => data?.data?.profiles || [],
+          (err) => {
+            // The API 404s when nobody matches; don't keep the previous language's list.
+            console.error('Failed to load profiles:', err);
+            return [];
+          },
+        ),
+      ]);
+      setProfiles(mergePartners(conversations, discovered, user.id));
+      setProfilesLoading(false);
     })();
-  }, [user]);
+  }, [user, fetchConversationPartners]);
 
   // Socket listeners. The socket stays in the rooms of previously opened chats,
   // so only apply events that belong to the chat currently on screen.
@@ -75,11 +87,22 @@ export default function HomePage() {
     const unsubJoined = on('UserJoined', ({ username }) => {
       // Could show a notification
     });
+    // Someone started a chat with us: show them at the top right away.
+    const unsubNewChat = on('newChat', ({ profile } = {}) => {
+      if (profile) {
+        setProfiles((prev) => mergePartners([profile], prev, user?.id));
+      }
+    });
     // Room membership is lost on reconnect; rejoin the open chat.
     const unsubConnect = on('connect', () => {
       if (currentChatIdRef.current != null) {
         emit('UserJoin', user?.username, currentChatIdRef.current);
       }
+      // newChat events sent while this socket was disconnected (or before it
+      // joined its profile room) are lost; catch up on chats from the server.
+      fetchConversationPartners().then((partners) =>
+        setProfiles((prev) => mergePartners(partners, prev, user?.id)),
+      );
     });
     // A reconnect rejected for auth means the cookie expired; revalidating
     // over HTTP gets the 401 that ends the session (see AuthContext).
@@ -92,10 +115,11 @@ export default function HomePage() {
       unsubRemove?.();
       unsubType?.();
       unsubJoined?.();
+      unsubNewChat?.();
       unsubConnect?.();
       unsubConnectError?.();
     };
-  }, [on, emit, user, addMessage, removeMessage, handleTyping]);
+  }, [on, emit, user, addMessage, removeMessage, handleTyping, fetchConversationPartners]);
 
   const selectProfile = useCallback(
     async (profile) => {

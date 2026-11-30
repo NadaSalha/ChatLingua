@@ -99,6 +99,9 @@ export const api = {
   // Chats
   getProfiles: (learnId) => request(`/chat/profiles/${learnId}`),
 
+  // The server lists the signed-in user's chats; the id only fills the route.
+  getConversations: (profileId) => request(`/chat/${profileId}`),
+
   getChatMessages: (chatId) => request(`/chat/messages?chat_id=${chatId}`),
 
   checkChat: (chatId) => request(`/checkChat?chat_id=${chatId}`),
