@@ -249,7 +249,7 @@ export default function HomePage() {
         user={user}
         profiles={profiles}
         loading={profilesLoading}
-        activeProfile={activeChat}
+        activeProfile={activeChat ? { id: activeChat.receiverId } : null}
         onSelectProfile={selectProfile}
         onOpenSettings={() => setSettingsOpen(true)}
         searchQuery={searchQuery}
