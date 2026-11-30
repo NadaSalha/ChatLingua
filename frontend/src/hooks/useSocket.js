@@ -22,7 +22,8 @@ export function useSocket(enabled = true) {
       path: '/socket.io',
       transports: ['websocket', 'polling'],
       withCredentials: true,
-      autoConnect: true,
+      // Connected below, one tick after mount (see connectTimer).
+      autoConnect: false,
       reconnection: true,
       reconnectionAttempts: 10,
       reconnectionDelay: 1000,
@@ -48,7 +49,14 @@ export function useSocket(enabled = true) {
       console.info('[Socket] Reconnecting...', attempt);
     });
 
+    // React StrictMode (dev) mounts, unmounts and remounts synchronously.
+    // Connecting on the next tick means the throwaway first mount is cleaned
+    // up before it opens a connection, instead of aborting a websocket
+    // mid-handshake (which the Vite proxy logs as "write ECONNABORTED").
+    const connectTimer = setTimeout(() => socket.connect(), 0);
+
     return () => {
+      clearTimeout(connectTimer);
       socket.removeAllListeners();
       socket.disconnect();
       socketRef.current = null;
