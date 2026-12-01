@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import Sidebar from '../components/layout/Sidebar';
 import ChatWindow from '../components/chat/ChatWindow';
 import SettingsModal from './SettingsModal';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../hooks/useSocket';
 import { useChat } from '../hooks/useChat';
@@ -13,6 +14,7 @@ import {
   clearUnread,
   mergePartners,
   partnerFromChat,
+  removeConversation,
 } from '../lib/partners';
 
 export default function HomePage() {
@@ -54,6 +56,15 @@ export default function HomePage() {
     }
   }, [user?.id]);
 
+  // Catch up on chats from the server (missed events, deleted last message).
+  const resyncConversations = useCallback(
+    () =>
+      fetchConversationPartners().then((partners) =>
+        setProfiles((prev) => mergePartners(partners, prev, user?.id)),
+      ),
+    [fetchConversationPartners, user?.id],
+  );
+
   // Load the sidebar: people with an existing chat first (whatever their
   // languages), then discovery matches. user.id from GET /profile is the
   // profile id, which mergePartners uses to drop the user's own entry.
@@ -63,7 +74,8 @@ export default function HomePage() {
       const [conversations, discovered] = await Promise.all([
         fetchConversationPartners(),
         api.getProfiles(user.learn_id).then(
-          (data) => data?.data?.profiles || [],
+          (data) =>
+            (data?.data?.profiles || []).map((p) => ({ ...p, discovered: true })),
           (err) => {
             // The API 404s when nobody matches; don't keep the previous language's list.
             console.error('Failed to load profiles:', err);
@@ -82,12 +94,6 @@ export default function HomePage() {
     const isCurrentChat = (chatId) =>
       currentChatIdRef.current != null &&
       String(chatId) === String(currentChatIdRef.current);
-
-    // Catch up on chats from the server (missed events, deleted last message).
-    const resyncConversations = () =>
-      fetchConversationPartners().then((partners) =>
-        setProfiles((prev) => mergePartners(partners, prev, user?.id)),
-      );
 
     // Messages arrive for every chat (via the profile room), so the list can
     // show the latest message and unread count even when the chat isn't open.
@@ -158,7 +164,7 @@ export default function HomePage() {
       unsubConnect?.();
       unsubConnectError?.();
     };
-  }, [on, emit, user, addMessage, removeMessage, handleTyping, fetchConversationPartners]);
+  }, [on, emit, user, addMessage, removeMessage, handleTyping, fetchConversationPartners, resyncConversations]);
 
   const selectProfile = useCallback(
     async (profile) => {
@@ -237,51 +243,73 @@ export default function HomePage() {
     }
   }, [activeChat, user, emit]);
 
-  const handleDeleteMessage = useCallback(
-    async (messageId, isOwn) => {
-      if (isOwn) {
-        try {
-          await api.deleteMessage(messageId);
-          removeMessage(messageId);
-        } catch (err) {
-          try {
-            await api.removeMessageFor(messageId);
-            removeMessage(messageId);
-          } catch (e) {
-            console.error('Failed to delete message:', e);
-          }
-        }
+  // scope 'everyone' deletes the user's own message for both participants
+  // (the server only allows it for the sender); 'me' hides any message for
+  // this user only. Errors propagate so the confirm dialog can show them.
+  const deleteMessage = useCallback(
+    async (messageId, scope) => {
+      if (scope === 'everyone') {
+        await api.deleteMessage(messageId);
       } else {
-        try {
-          await api.removeMessageFor(messageId);
-          removeMessage(messageId);
-        } catch (err) {
-          console.error('Failed to delete message:', err);
-        }
+        await api.removeMessageFor(messageId);
       }
+      removeMessage(messageId);
+      const wasLastMessage = profilesRef.current.some(
+        (p) => String(p.lastMessage?.id) === String(messageId),
+      );
+      if (wasLastMessage) resyncConversations();
     },
-    [activeChat, user, emit, removeMessage],
+    [removeMessage, resyncConversations],
   );
 
   const handleDeleteChat = useCallback(async () => {
     if (!activeChat) return;
-    try {
-      await api.deleteChat(activeChat.id);
-      emit('deleteChat', { chat_id: activeChat.id });
+    // Deletes the chat for this user only: it leaves their list and its
+    // history stays hidden for them; the partner keeps the conversation.
+    const closeDeletedChat = () => {
       currentChatIdRef.current = null;
       setMessages([]);
       setActiveChat(null);
+      setProfiles((prev) => removeConversation(prev, activeChat.receiverId));
+    };
+    try {
+      await api.deleteChat(activeChat.id);
+      emit('deleteChat', { chat_id: activeChat.id });
     } catch (err) {
-      try {
-        await api.deleteChatForProfile(activeChat.id);
-        currentChatIdRef.current = null;
-        setMessages([]);
-        setActiveChat(null);
-      } catch (e) {
-        console.error('Failed to delete chat:', e);
-      }
+      // Same per-profile delete through the older endpoint; if this fails too
+      // the error reaches the confirm dialog.
+      await api.deleteChatForProfile(activeChat.id);
     }
+    closeDeletedChat();
   }, [activeChat, user, emit]);
+
+  // What the confirm dialog is asking about: null, { type: 'chat' } or
+  // { type: 'message', id, isOwn }.
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const partnerName = activeChat?.name || 'They';
+  const confirmDialog =
+    pendingDelete?.type === 'chat'
+      ? {
+          title: 'Delete chat?',
+          message: `The chat with ${partnerName} will be removed from your list and its messages hidden for you. ${partnerName} will still have the conversation.`,
+          actions: [{ label: 'Delete chat', variant: 'danger', onConfirm: handleDeleteChat }],
+        }
+      : pendingDelete?.type === 'message' && pendingDelete.isOwn
+        ? {
+            title: 'Delete message?',
+            message: 'Delete for everyone removes it for both of you. Delete for me hides it only for you.',
+            actions: [
+              { label: 'Delete for everyone', variant: 'danger', onConfirm: () => deleteMessage(pendingDelete.id, 'everyone') },
+              { label: 'Delete for me', variant: 'secondary', onConfirm: () => deleteMessage(pendingDelete.id, 'me') },
+            ],
+          }
+        : pendingDelete?.type === 'message'
+          ? {
+              title: 'Delete message?',
+              message: `This hides the message for you only. ${partnerName} will still see it.`,
+              actions: [{ label: 'Delete for me', variant: 'danger', onConfirm: () => deleteMessage(pendingDelete.id, 'me') }],
+            }
+          : null;
 
   const handleUpdateProfile = useCallback(() => checkAuth(), [checkAuth]);
 
@@ -314,10 +342,18 @@ export default function HomePage() {
           typingUser={typingUser}
           onSend={handleSendMessage}
           onTyping={handleTypingEmit}
-          onDeleteMessage={handleDeleteMessage}
-          onDeleteChat={handleDeleteChat}
+          onDeleteMessage={(id, isOwn) => setPendingDelete({ type: 'message', id, isOwn })}
+          onDeleteChat={() => setPendingDelete({ type: 'chat' })}
         />
       </motion.div>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmDialog)}
+        title={confirmDialog?.title}
+        message={confirmDialog?.message}
+        actions={confirmDialog?.actions}
+        onClose={() => setPendingDelete(null)}
+      />
 
       <SettingsModal
         isOpen={settingsOpen}

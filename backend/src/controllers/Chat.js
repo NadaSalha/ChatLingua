@@ -408,9 +408,14 @@ const deleteMessage = (req, res, next) => {
     .then(({ rows }) => {
       if (!rows.length)
         throw new CustomError('Message not found or not yours', 404);
+      // Deleted for everyone: tell the open chat and both participants'
+      // profile rooms, so a chat list showing it as the last message
+      // refreshes even when that chat isn't open.
       req.app
         .get('io')
         ?.to(String(rows[0].chat_id))
+        .to(profileRoom(rows[0].sender_id))
+        .to(profileRoom(rows[0].receiver_id))
         .emit('removedMessage', { messageId: rows[0].id });
       res.status(201).json({
         message: 'delete message is successfully',

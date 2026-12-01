@@ -43,16 +43,20 @@ const getAllChatsByProfileQuery = (profile_id) => {
        ON other_cp.chat_id = c.id AND other_cp.profile_id <> $1
      INNER JOIN profiles other_profile ON other_profile.id = other_cp.profile_id
      INNER JOIN users other_user ON other_user.id = other_profile.user_id
-     -- Latest message this profile can still see (skips "delete for me").
+     -- Latest message this profile can still see (skips messages deleted
+     -- "for me" and anything before their delete-chat cutoff).
      LEFT JOIN LATERAL (
        SELECT m.id, m.content, m.sender_id, m.created_at
        FROM messages m
        WHERE m.chat_id = c.id
          AND NOT ($1 = ANY(COALESCE(m.deleted_for, '{}'::integer[])))
+         AND (cp.deleted_at IS NULL OR m.created_at > cp.deleted_at)
        ORDER BY m.created_at DESC, m.id DESC
        LIMIT 1
      ) last_message ON true
      WHERE cp.profile_id = $1
+       -- Chats this profile deleted stay hidden until a new message arrives.
+       AND cp.deleted_by IS NOT TRUE
      ORDER BY last_message.created_at DESC NULLS LAST, c.id DESC`,
     [profile_id],
   );
@@ -121,14 +125,12 @@ const getMessages = (chat_id, profile_id) => {
       if (!sender_member) {
         throw new CustomError('You are not a participant in this chat', 403);
       }
+      // "Delete chat" is per profile: deleted_at is this profile's history
+      // cutoff, so messages from before it are never shown to them again.
+      // Opening the chat no longer clears it (that used to bring back the
+      // whole history).
       return connection.query(
-        `WITH restored_membership AS (
-           UPDATE chat_profiles
-           SET deleted_by = false, deleted_at = NULL
-           WHERE chat_id = $1 AND profile_id = $2
-           RETURNING chat_id
-         )
-         select
+        `select
      c.name as chat_name ,
      m.id, 
      m.content ,
@@ -150,11 +152,10 @@ const getMessages = (chat_id, profile_id) => {
      on receiver.id=m.receiver_id
      inner join users ru 
      on ru.id=receiver.user_id 
-     inner join chat_profiles cp 
+     inner join chat_profiles cp
      on cp.chat_id=c.id
-     inner join restored_membership rm
-     on rm.chat_id=c.id
      where m.chat_id=$1 and cp.profile_id=$2 and NOT ($2 = ANY(COALESCE(m.deleted_for,'{}'::integer[])))
+       and (cp.deleted_at is null or m.created_at > cp.deleted_at)
      order by m.created_at asc 
      `,
         [chat_id, profile_id],
@@ -299,9 +300,18 @@ const addMessage = ({ chat_id, content, sender_id, receiver_id }) => {
           403,
         );
       }
+      // A new message brings a chat back for anyone who deleted it (their
+      // deleted_at cutoff stays, so only messages from now on are shown).
+      // One statement, so the message and the un-hide commit together.
       return connection.query(
-        `INSERT INTO messages(chat_id, content, sender_id, receiver_id) 
-     VALUES($1,$2,$3,$4)RETURNING*`,
+        `WITH inserted AS (
+           INSERT INTO messages(chat_id, content, sender_id, receiver_id)
+           VALUES($1,$2,$3,$4) RETURNING *
+         ), unhidden AS (
+           UPDATE chat_profiles SET deleted_by = false
+           WHERE chat_id = $1 AND deleted_by = true
+         )
+         SELECT * FROM inserted`,
         [chat_id, content, sender_id, receiver_id],
       );
     },

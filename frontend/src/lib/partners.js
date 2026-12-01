@@ -77,3 +77,13 @@ export const clearUnread = (list, partnerId) =>
   list.map((p) =>
     String(p.id) === String(partnerId) && p.unread ? { ...p, unread: 0 } : p,
   );
+
+// After "delete chat" (for me): drop the partner, or keep them as a plain
+// discovery suggestion if they are also a language match -- the same list
+// the server returns after a reload, since deleted chats are hidden there.
+export const removeConversation = (list, partnerId) =>
+  list.flatMap((p) => {
+    if (String(p.id) !== String(partnerId)) return [p];
+    if (!p.discovered) return [];
+    return [{ ...p, chatId: undefined, lastMessage: null, unread: 0 }];
+  });

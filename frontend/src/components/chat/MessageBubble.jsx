@@ -10,7 +10,6 @@ function formatTime(dateStr) {
 }
 
 export default function MessageBubble({ message, isOwn, onDelete }) {
-  const [showMenu, setShowMenu] = useState(false);
   const [translation, setTranslation] = useState(null);
   const [translationFailure, setTranslationFailure] = useState(null);
   const [showOriginal, setShowOriginal] = useState(false);
@@ -64,15 +63,6 @@ export default function MessageBubble({ message, isOwn, onDelete }) {
       });
     } finally {
       setTranslating(false);
-    }
-  };
-
-  const handleDelete = () => {
-    setShowMenu(false);
-    if (isOwn) {
-      onDelete?.(message.id, true);
-    } else {
-      onDelete?.(message.id, false);
     }
   };
 
@@ -194,55 +184,26 @@ export default function MessageBubble({ message, isOwn, onDelete }) {
                   />
                 </svg>
               </button>
-              <div className="relative">
-                <button
-                  onClick={() => setShowMenu(!showMenu)}
-                  className="w-7 h-7 flex items-center justify-center rounded-full bg-white border border-stone-line text-ink-40 hover:text-redline hover:border-redline/30 transition-colors shadow-sm"
-                  title="More"
+              <button
+                onClick={() => onDelete?.(message.id, isOwn)}
+                className="w-7 h-7 flex items-center justify-center rounded-full bg-white border border-stone-line text-ink-40 hover:text-redline hover:border-redline/30 transition-colors shadow-sm"
+                title="Delete message"
+                aria-label="Delete message"
+              >
+                <svg
+                  className="w-3.5 h-3.5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
                 >
-                  <svg
-                    className="w-3.5 h-3.5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 5v.01M12 12v.01M12 19v.01"
-                    />
-                  </svg>
-                </button>
-
-                {showMenu && (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className={`absolute ${isOwn ? 'left-0' : 'right-0'} top-8 w-32 bg-white rounded-sm border border-stone-line shadow-sm overflow-hidden z-20`}
-                  >
-                    <button
-                      onClick={handleDelete}
-                      className="w-full px-3 py-2 text-caption text-redline hover:bg-paper/50 flex items-center gap-2 transition-colors"
-                    >
-                      <svg
-                        className="w-3.5 h-3.5"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                        />
-                      </svg>
-                      Delete
-                    </button>
-                  </motion.div>
-                )}
-              </div>
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                  />
+                </svg>
+              </button>
             </div>
           </div>
         </div>
